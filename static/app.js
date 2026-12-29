@@ -22,6 +22,13 @@ async function loadTweets() {
   }
 }
 
+function getHashtag() {
+  const input = document.getElementById('hashtag');
+  let tag = (input.value || '').trim();
+  if (tag && !tag.startsWith('#')) tag = '#' + tag;
+  return tag;
+}
+
 function renderThread(thread, container) {
   const isThread = thread.length > 1;
   const wrapper = document.createElement('div');
@@ -50,13 +57,13 @@ function renderTweetHTML(tweet) {
   const date = new Date(tweet.created_at).toLocaleString();
   let mediaHTML = '';
   if (tweet.media && tweet.media.length) {
-    mediaHTML = tweet.media.map(m => {
+    mediaHTML = '<div class="media">' + tweet.media.map(m => {
       const src = `/media/${encodeURIComponent(m.filename)}`;
       if (m.type === 'video' || m.type === 'animated_gif') {
-        return `<video class="media" controls src="${src}"></video>`;
+        return `<video controls src="${src}"></video>`;
       }
-      return `<img class="media" src="${src}" alt="media">`;
-    }).join('');
+      return `<img src="${src}" alt="media">`;
+    }).join('') + '</div>';
   }
 
   return `
@@ -82,9 +89,20 @@ async function repost(thread, button) {
   const original = button.textContent;
   button.textContent = 'Posting…';
 
+  const hashtag = getHashtag();
+
   try {
     const endpoint = thread.length > 1 ? '/rethread' : '/retweet';
-    const payload = thread.length > 1 ? thread : { text: thread[0].text };
+    let payload;
+
+    if (thread.length > 1) {
+      payload = thread.map(t => ({
+        text: hashtag ? (t.text || '') + ' ' + hashtag : (t.text || '')
+      }));
+    } else {
+      const text = thread[0].text || '';
+      payload = { text: hashtag ? text + ' ' + hashtag : text };
+    }
 
     console.log('Posting to', endpoint, payload);
 
