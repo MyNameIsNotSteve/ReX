@@ -16,7 +16,10 @@ CLIENT_ID = os.getenv("CLIENT_ID")
 CLIENT_SECRET = os.getenv("CLIENT_SECRET")
 REDIRECT_URI = "http://localhost:5000/callback"
 
-# OAuth 2.0 handler (created on demand)
+# Global for single-user local app
+oauth2_handler = None
+user_token = None
+
 def get_oauth2_handler():
     return tweepy.OAuth2UserHandler(
         client_id=CLIENT_ID,
@@ -24,9 +27,6 @@ def get_oauth2_handler():
         scope=["tweet.read", "tweet.write", "users.read", "offline.access"],
         client_secret=CLIENT_SECRET
     )
-
-# Store the user access token in memory for this session
-user_token = None
 
 @app.route('/')
 def index():
@@ -38,23 +38,23 @@ def ping():
 
 @app.route('/authorize')
 def authorize():
+    global oauth2_handler
     if not CLIENT_ID:
         return "CLIENT_ID not set in .env", 500
-    handler = get_oauth2_handler()
-    auth_url = handler.get_authorization_url()
-    session['oauth2_handler'] = handler  # store for callback
+    oauth2_handler = get_oauth2_handler()
+    auth_url = oauth2_handler.get_authorization_url()
     return redirect(auth_url)
 
 @app.route('/callback')
 def callback():
-    global user_token
-    handler = session.get('oauth2_handler')
-    if not handler:
-        return "Session expired. Try /authorize again.", 400
+    global user_token, oauth2_handler
+    if not oauth2_handler:
+        return "No active authorization. Visit /authorize first.", 400
     try:
-        token = handler.fetch_token(request.url)
+        token = oauth2_handler.fetch_token(request.url)
         user_token = token["access_token"]
         log("✅ OAuth 2.0 user token obtained")
+        oauth2_handler = None  # clear after use
         return redirect('/')
     except Exception as e:
         log(f"❌ OAuth callback error: {e}")
