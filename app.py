@@ -22,6 +22,10 @@ api = tweepy.API(auth)
 def index():
     return render_template('index.html')
 
+@app.route('/ping')
+def ping():
+    return jsonify({"status": "ok", "message": "ReX is running"})
+
 @app.route('/tweets')
 def tweets():
     try:
@@ -38,19 +42,21 @@ def media(filename):
 
 @app.route('/retweet', methods=['POST'])
 def retweet():
-    data = request.get_json()
+    data = request.get_json() or {}
     text = data.get('text')
+    if not text:
+        return jsonify({"status": "error", "message": "No text provided"}), 400
     try:
         result = api.update_status(status=text)
         log(f"🔁 Retweeted: {result.id}")
-        return jsonify({"status": "success"})
+        return jsonify({"status": "success", "id": result.id})
     except Exception as e:
         log(f"❌ Error retweeting: {e}")
         return jsonify({"status": "error", "message": str(e)}), 500
 
 @app.route('/rethread', methods=['POST'])
 def rethread():
-    thread = request.get_json()
+    thread = request.get_json() or []
     prev_tweet_id = None
     try:
         for tweet in thread:
@@ -69,4 +75,4 @@ def rethread():
         return jsonify({"status": "error", "message": str(e)}), 500
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(debug=True, port=5000)
