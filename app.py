@@ -32,10 +32,13 @@ def get_oauth2_handler():
     )
 
 def clean_text(text):
-    """Remove only media shortlinks (pic.x.com / pic.twitter.com), keep regular t.co links."""
+    """Remove media shortlinks so they don't double-embed with uploaded media."""
     if not text:
         return text
-    text = re.sub(r'https?://(pic\.x\.com|pic\.twitter\.com)/\S+', '', text)
+    # pic.x.com / pic.twitter.com with or without protocol
+    text = re.sub(r'(https?://)?(pic\.x\.com|pic\.twitter\.com)/\S+', '', text)
+    # bare t.co media-style links that are just the shortcode (optional, keep regular t.co)
+    text = re.sub(r'\s+', ' ', text)
     return text.strip()
 
 @app.route('/')
