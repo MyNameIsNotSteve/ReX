@@ -6,6 +6,7 @@ from logger import log
 
 EXPORT_DIR = "exports"
 MEDIA_DST_DIR = "twitter_archive/media"
+AVATAR_DST = "twitter_archive/avatar.jpg"
 OUTPUT_JSON = "twitter_archive/tweets.json"
 
 def find_media_dirs(export_dir):
@@ -16,8 +17,27 @@ def find_media_dirs(export_dir):
                 media_dirs.append(os.path.join(root, d))
     return media_dirs
 
+def find_and_copy_avatar(export_dir):
+    """Find the newest profile image and copy it as avatar.jpg."""
+    candidates = []
+    for root, _, files in os.walk(export_dir):
+        if "profile_media" in root:
+            for file in files:
+                if file.lower().endswith((".jpg", ".jpeg", ".png")):
+                    path = os.path.join(root, file)
+                    mtime = os.path.getmtime(path)
+                    candidates.append((mtime, path))
+    if not candidates:
+        log("  No profile images found")
+        return None
+    candidates.sort(reverse=True)
+    src = candidates[0][1]
+    os.makedirs(os.path.dirname(AVATAR_DST), exist_ok=True)
+    shutil.copy2(src, AVATAR_DST)
+    log(f"  Copied avatar: {src}")
+    return "avatar.jpg"
+
 def load_account_info(export_dir):
-    """Try to find username and display name from account.js or profile.js."""
     for root, _, files in os.walk(export_dir):
         for file in files:
             if file in ("account.js", "profile.js"):
@@ -138,7 +158,7 @@ def group_threads(tweets):
             thread_groups.append(thread_sorted)
     return thread_groups
 
-def build_json_export(threads, media_src_dirs, account_info):
+def build_json_export(threads, media_src_dirs, account_info, avatar_filename):
     output = []
     for thread in threads:
         cleaned_thread = []
@@ -146,13 +166,16 @@ def build_json_export(threads, media_src_dirs, account_info):
             t = tweet.get("tweet", {})
             raw_media = extract_media(t)
             media = find_and_copy_media(t.get("id_str", ""), raw_media, media_src_dirs)
+            user = dict(account_info)
+            if avatar_filename:
+                user["avatar"] = avatar_filename
             cleaned_thread.append({
                 "id": t.get("id_str", ""),
                 "text": t.get("full_text") or t.get("text", ""),
                 "created_at": t.get("created_at", ""),
                 "in_reply_to": t.get("in_reply_to_status_id_str"),
                 "media": media,
-                "user": account_info
+                "user": user
             })
         output.append(cleaned_thread)
     log(f"📁 Media processing complete (files copied to {MEDIA_DST_DIR})")
@@ -162,12 +185,13 @@ if __name__ == "__main__":
     log(f"Looking in: {os.path.abspath(EXPORT_DIR)}")
     account_info = load_account_info(EXPORT_DIR)
     log(f"👤 Account: {account_info['name']} (@{account_info['screen_name']})")
+    avatar = find_and_copy_avatar(EXPORT_DIR)
     media_dirs = find_media_dirs(EXPORT_DIR)
     log(f"📊 Found media directories: {media_dirs}")
     tweets = load_and_dedupe_tweets(EXPORT_DIR)
     log(f"🗄️ Loaded {len(tweets)} unique tweets after deduplication.")
     threads = group_threads(tweets)
-    export_data = build_json_export(threads, media_dirs, account_info)
+    export_data = build_json_export(threads, media_dirs, account_info, avatar)
     os.makedirs(os.path.dirname(OUTPUT_JSON), exist_ok=True)
     with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
         json.dump(export_data, f, indent=2)
