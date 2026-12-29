@@ -7,21 +7,59 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header>
-    <div class="header-content">
-      <h1>ReX</h1>
-      <p class="subtitle">Browse and repost from your Twitter/X archives</p>
-    </div>
-    <div class="hashtag-bar">
-      <label for="hashtag">Optional hashtag:</label>
-      <input type="text" id="hashtag" placeholder="#oldtweets" maxlength="50">
-    </div>
-  </header>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="logo">ReX</div>
+      <nav>
+        <a href="#" class="nav-link active" data-view="timeline">
+          <span class="nav-icon">☰</span> Timeline
+        </a>
+        <a href="#" class="nav-link" data-view="import">
+          <span class="nav-icon">↓</span> Import
+        </a>
+      </nav>
+    </aside>
 
-  <main>
-    <div id="timeline"></div>
-    <div id="status"></div>
-  </main>
+    <div class="main-area">
+      <header>
+        <div class="header-content">
+          <h1 id="view-title">Timeline</h1>
+          <p class="subtitle">Browse and repost from your Twitter/X archives</p>
+        </div>
+        <div class="hashtag-bar">
+          <label for="hashtag">Optional hashtag:</label>
+          <input type="text" id="hashtag" placeholder="#oldtweets" maxlength="50">
+        </div>
+      </header>
+
+      <main>
+        <div id="timeline-view">
+          <div id="timeline"></div>
+          <div id="status"></div>
+        </div>
+
+        <div id="import-view" style="display:none;">
+          <div class="import-card">
+            <h2>Import Archive</h2>
+            <p>Select a Twitter/X archive ZIP file. It will be added to your local archive.</p>
+            <div class="drop-zone" id="drop-zone">
+              <input type="file" id="file-input" accept=".zip" hidden>
+              <div class="drop-content">
+                <span class="drop-icon">📦</span>
+                <p>Drop a ZIP here or <button type="button" id="browse-btn">browse</button></p>
+                <p class="drop-hint">Twitter archive .zip files only</p>
+              </div>
+            </div>
+            <div id="import-progress" style="display:none;">
+              <div class="progress-bar"><div class="progress-fill"></div></div>
+              <p id="import-status">Importing…</p>
+            </div>
+            <div id="import-log"></div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
 
   <script src="/static/app.js"></script>
 </body>
