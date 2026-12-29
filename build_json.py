@@ -18,7 +18,6 @@ def find_media_dirs(export_dir):
     return media_dirs
 
 def find_and_copy_avatar(export_dir):
-    """Find the newest profile image and copy it as avatar.jpg."""
     candidates = []
     for root, _, files in os.walk(export_dir):
         if "profile_media" in root:
@@ -61,12 +60,38 @@ def load_account_info(export_dir):
                     log(f"  Could not parse {file}: {e}")
     return {"name": "Archive", "screen_name": "archive"}
 
+def load_note_tweets(export_dir):
+    """Load full text from note-tweet.js files. Returns dict of id_str -> full text."""
+    notes = {}
+    for root, _, files in os.walk(export_dir):
+        for file in files:
+            if file == "note-tweet.js":
+                filepath = os.path.join(root, file)
+                log(f"  Scanning notes: {filepath}")
+                try:
+                    with open(filepath, 'r', encoding='utf-8') as f:
+                        raw = f.read()
+                        json_start = raw.find('[')
+                        if json_start == -1:
+                            continue
+                        data = json.loads(raw[json_start:])
+                        for item in data:
+                            note = item.get("noteTweet", item)
+                            tid = note.get("id") or note.get("id_str")
+                            text = note.get("text") or note.get("full_text")
+                            if tid and text:
+                                notes[str(tid)] = text
+                    log(f"    Loaded {len(notes)} note texts")
+                except Exception as e:
+                    log(f"  Could not parse note-tweet.js: {e}")
+    return notes
+
 def load_and_dedupe_tweets(export_dir):
     all_tweets = {}
     js_files_found = 0
     for root, _, files in os.walk(export_dir):
         for file in files:
-            if file.endswith(".js") and ("tweet" in file.lower()) and not file.endswith("-headers.js") and file != "tweetdeck.js":
+            if file.endswith(".js") and ("tweet" in file.lower()) and not file.endswith("-headers.js") and file != "tweetdeck.js" and file != "note-tweet.js":
                 js_files_found += 1
                 filepath = os.path.join(root, file)
                 log(f"  Scanning: {filepath}")
@@ -158,20 +183,23 @@ def group_threads(tweets):
             thread_groups.append(thread_sorted)
     return thread_groups
 
-def build_json_export(threads, media_src_dirs, account_info, avatar_filename):
+def build_json_export(threads, media_src_dirs, account_info, avatar_filename, note_texts):
     output = []
     for thread in threads:
         cleaned_thread = []
         for tweet in thread:
             t = tweet.get("tweet", {})
+            tid = t.get("id_str", "")
+            # Prefer note text (full long text) if available
+            text = note_texts.get(tid) or t.get("full_text") or t.get("text", "")
             raw_media = extract_media(t)
-            media = find_and_copy_media(t.get("id_str", ""), raw_media, media_src_dirs)
+            media = find_and_copy_media(tid, raw_media, media_src_dirs)
             user = dict(account_info)
             if avatar_filename:
                 user["avatar"] = avatar_filename
             cleaned_thread.append({
-                "id": t.get("id_str", ""),
-                "text": t.get("full_text") or t.get("text", ""),
+                "id": tid,
+                "text": text,
                 "created_at": t.get("created_at", ""),
                 "in_reply_to": t.get("in_reply_to_status_id_str"),
                 "media": media,
@@ -188,10 +216,12 @@ if __name__ == "__main__":
     avatar = find_and_copy_avatar(EXPORT_DIR)
     media_dirs = find_media_dirs(EXPORT_DIR)
     log(f"📊 Found media directories: {media_dirs}")
+    note_texts = load_note_tweets(EXPORT_DIR)
+    log(f"📝 Loaded {len(note_texts)} long-tweet notes")
     tweets = load_and_dedupe_tweets(EXPORT_DIR)
     log(f"🗄️ Loaded {len(tweets)} unique tweets after deduplication.")
     threads = group_threads(tweets)
-    export_data = build_json_export(threads, media_dirs, account_info, avatar)
+    export_data = build_json_export(threads, media_dirs, account_info, avatar, note_texts)
     os.makedirs(os.path.dirname(OUTPUT_JSON), exist_ok=True)
     with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
         json.dump(export_data, f, indent=2)
