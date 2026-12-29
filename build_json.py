@@ -1,6 +1,7 @@
 import os
 import json
 import shutil
+import re
 from collections import defaultdict
 from logger import log
 
@@ -61,8 +62,8 @@ def load_account_info(export_dir):
     return {"name": "Archive", "screen_name": "archive"}
 
 def load_note_tweets(export_dir):
-    """Load full text from note-tweet.js. Returns dict of id_str -> full text."""
-    notes = {}
+    """Load full texts from note-tweet.js. Returns list of full texts."""
+    notes = []
     for root, _, files in os.walk(export_dir):
         for file in files:
             if file == "note-tweet.js":
@@ -77,15 +78,35 @@ def load_note_tweets(export_dir):
                         data = json.loads(raw[json_start:])
                         for item in data:
                             note = item.get("noteTweet", item)
-                            tid = note.get("noteTweetId")
                             core = note.get("core", {})
                             text = core.get("text")
-                            if tid and text:
-                                notes[str(tid)] = text
-                    log(f"    Loaded {len(notes)} note texts so far")
+                            if text and text not in notes:
+                                notes.append(text)
+                    log(f"    Collected {len(notes)} unique note texts so far")
                 except Exception as e:
                     log(f"  Could not parse note-tweet.js: {e}")
     return notes
+
+def find_full_text(tweet_text, note_texts):
+    """If tweet text is a truncated prefix of a note, return the note text."""
+    if not tweet_text or not note_texts:
+        return tweet_text
+    # Strip leading mentions for matching
+    clean = re.sub(r'^(@\w+\s*)+', '', tweet_text).strip()
+    if not clean:
+        return tweet_text
+    # Check if any note starts with this text (or a close prefix)
+    prefix = clean[:60].rstrip('.…')
+    if len(prefix) < 20:
+        return tweet_text
+    for note in note_texts:
+        if note.startswith(prefix) or prefix in note[:100]:
+            # Preserve leading mentions from the original tweet
+            mentions = re.match(r'^(@\w+\s*)+', tweet_text)
+            if mentions:
+                return mentions.group(0) + note
+            return note
+    return tweet_text
 
 def load_and_dedupe_tweets(export_dir):
     all_tweets = {}
@@ -191,8 +212,8 @@ def build_json_export(threads, media_src_dirs, account_info, avatar_filename, no
         for tweet in thread:
             t = tweet.get("tweet", {})
             tid = t.get("id_str", "")
-            # Prefer note text (full long text) if available
-            text = note_texts.get(tid) or t.get("full_text") or t.get("text", "")
+            raw_text = t.get("full_text") or t.get("text", "")
+            text = find_full_text(raw_text, note_texts)
             raw_media = extract_media(t)
             media = find_and_copy_media(tid, raw_media, media_src_dirs)
             user = dict(account_info)
