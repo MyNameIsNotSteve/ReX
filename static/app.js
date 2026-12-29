@@ -41,13 +41,11 @@ function renderThread(thread, container) {
 
     const actions = el.querySelector('.actions');
 
-    // Individual repost for this tweet
     const btn = document.createElement('button');
     btn.textContent = '↻ Repost';
     btn.onclick = () => repost([tweet], btn);
     actions.appendChild(btn);
 
-    // Thread repost only on the root tweet
     if (isThread && idx === 0) {
       const threadBtn = document.createElement('button');
       threadBtn.textContent = '↻ Repost thread';
@@ -70,6 +68,9 @@ function renderTweetHTML(tweet) {
   const name = user.name || 'Archive';
   const handle = user.screen_name || 'archive';
   const initial = (name[0] || 'A').toUpperCase();
+  const avatarHTML = user.avatar
+    ? `<img class="avatar" src="/avatar" alt="">`
+    : `<div class="avatar">${initial}</div>`;
 
   let mediaHTML = '';
   if (tweet.media && tweet.media.length) {
@@ -83,7 +84,7 @@ function renderTweetHTML(tweet) {
   }
 
   return `
-    <div class="avatar">${initial}</div>
+    ${avatarHTML}
     <div class="tweet-body">
       <div class="tweet-header">
         <span class="name">${escapeHTML(name)}</span>
