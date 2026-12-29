@@ -133,7 +133,23 @@ img.avatar {
   line-height: 1.4;
   white-space: pre-wrap;
   word-wrap: break-word;
-  margin: 2px 0 8px;
+  margin: 2px 0 4px;
+}
+
+.expand-btn {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 0;
+  margin: 0 0 8px;
+  cursor: pointer;
+}
+
+.expand-btn:hover {
+  text-decoration: underline;
+  background: none;
 }
 
 .media {
