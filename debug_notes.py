@@ -3,40 +3,15 @@ import json
 
 EXPORT_DIR = "exports"
 
-# Get one note text
-note_text = None
-note_id = None
+TARGETS = [
+    "Come now, you rich, weep and howl",
+    "What he said: 'I'm about to give you some direct feedback"
+]
+
+print("=== Searching for the two tweets ===")
 for root, _, files in os.walk(EXPORT_DIR):
     for file in files:
-        if file == "note-tweet.js":
-            path = os.path.join(root, file)
-            try:
-                with open(path, 'r', encoding='utf-8') as f:
-                    raw = f.read()
-                json_start = raw.find('[')
-                if json_start == -1:
-                    continue
-                data = json.loads(raw[json_start:])
-                if data:
-                    note = data[0].get("noteTweet", {})
-                    note_id = note.get("noteTweetId")
-                    note_text = note.get("core", {}).get("text", "")
-                    break
-            except Exception:
-                pass
-    if note_text:
-        break
-
-print(f"Note ID: {note_id}")
-print(f"Note text starts: {note_text[:80]!r}")
-
-# Search tweets for this text
-print("\n=== Searching tweets for this text ===")
-search = note_text[:40] if note_text else ""
-found = 0
-for root, _, files in os.walk(EXPORT_DIR):
-    for file in files:
-        if file == "tweets.js" and found < 3:
+        if file == "tweets.js":
             path = os.path.join(root, file)
             try:
                 with open(path, 'r', encoding='utf-8') as f:
@@ -48,15 +23,36 @@ for root, _, files in os.walk(EXPORT_DIR):
                 for item in data:
                     t = item.get("tweet", item)
                     text = t.get("full_text") or t.get("text") or ""
-                    if search and search in text:
-                        print(f"  MATCH in tweet {t.get('id_str')}")
-                        print(f"  Tweet text: {text[:120]!r}")
-                        print(f"  truncated flag: {t.get('truncated')}")
-                        found += 1
-                        if found >= 3:
-                            break
+                    for target in TARGETS:
+                        if target in text:
+                            print(f"\nFound in {path}")
+                            print(f"  id_str: {t.get('id_str')}")
+                            print(f"  truncated: {t.get('truncated')}")
+                            print(f"  text length: {len(text)}")
+                            print(f"  text ends: {text[-40]!r}")
+                            print(f"  Keys: {list(t.keys())}")
+            except Exception as e:
+                print(f"Error in {path}: {e}")
+
+print("\n=== All note texts ===")
+for root, _, files in os.walk(EXPORT_DIR):
+    for file in files:
+        if file == "note-tweet.js":
+            path = os.path.join(root, file)
+            try:
+                with open(path, 'r', encoding='utf-8') as f:
+                    raw = f.read()
+                json_start = raw.find('[')
+                if json_start == -1:
+                    continue
+                data = json.loads(raw[json_start:])
+                for item in data:
+                    note = item.get("noteTweet", item)
+                    core = note.get("core", {})
+                    text = core.get("text", "")
+                    if text:
+                        print(f"\nNote {note.get('noteTweetId')}:")
+                        print(f"  {text[:100]!r}...")
+                        print(f"  length: {len(text)}")
             except Exception:
                 pass
-
-if found == 0:
-    print("  No tweet contained the note text")
