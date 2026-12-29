@@ -44,6 +44,7 @@ const browseBtn = document.getElementById('browse-btn');
 const importProgress = document.getElementById('import-progress');
 const importStatus = document.getElementById('import-status');
 const importLog = document.getElementById('import-log');
+const importNote = document.getElementById('import-note');
 
 browseBtn.addEventListener('click', e => {
   e.stopPropagation();
@@ -73,6 +74,7 @@ async function uploadFile(file) {
   importProgress.style.display = '';
   importStatus.textContent = `Importing ${file.name}…`;
   importLog.textContent = '';
+  importNote.style.display = 'none';
 
   const form = new FormData();
   form.append('file', file);
@@ -83,7 +85,7 @@ async function uploadFile(file) {
     if (res.ok && data.status === 'success') {
       importStatus.textContent = data.summary;
       importLog.textContent = data.log || data.summary;
-      // Refresh timeline data in background
+      importNote.style.display = '';
       loadTweets();
     } else {
       importStatus.textContent = 'Import failed';
