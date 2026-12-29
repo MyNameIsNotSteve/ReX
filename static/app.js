@@ -120,11 +120,16 @@ async function repost(thread, button) {
 
     if (thread.length > 1) {
       payload = thread.map(t => ({
-        text: hashtag ? (t.text || '') + ' ' + hashtag : (t.text || '')
+        text: hashtag ? (t.text || '') + ' ' + hashtag : (t.text || ''),
+        media: t.media || []
       }));
     } else {
-      const text = thread[0].text || '';
-      payload = { text: hashtag ? text + ' ' + hashtag : text };
+      const t = thread[0];
+      const text = t.text || '';
+      payload = {
+        text: hashtag ? text + ' ' + hashtag : text,
+        media: t.media || []
+      };
     }
 
     const res = await fetch(endpoint, {
