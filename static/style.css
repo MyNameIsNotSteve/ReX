@@ -1,16 +1,13 @@
 :root {
-  --bg: #000;
-  --card: #000;
+  --bg: #000000;
   --border: #2f3336;
   --text: #e7e9ea;
   --muted: #71767b;
   --accent: #1d9bf0;
-  --accent-hover: #1a8cd8;
+  --accent-bg: rgba(29, 155, 240, 0.1);
 }
 
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 body {
   margin: 0;
@@ -24,9 +21,9 @@ header {
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
-  background: rgba(0,0,0,0.85);
+  background: rgba(0,0,0,0.9);
   backdrop-filter: blur(12px);
-  z-index: 10;
+  z-index: 100;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -35,7 +32,7 @@ header {
 .header-content h1 {
   margin: 0;
   font-size: 20px;
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .subtitle {
@@ -53,6 +50,7 @@ header {
 .hashtag-bar label {
   color: var(--muted);
   font-size: 13px;
+  white-space: nowrap;
 }
 
 .hashtag-bar input {
@@ -62,7 +60,7 @@ header {
   padding: 6px 12px;
   color: var(--text);
   font-size: 14px;
-  width: 160px;
+  width: 140px;
 }
 
 .hashtag-bar input:focus {
@@ -73,36 +71,53 @@ header {
 main {
   max-width: 600px;
   margin: 0 auto;
-  padding: 0 0 40px;
 }
 
-#timeline {
+.tweet {
   display: flex;
-  flex-direction: column;
-}
-
-.tweet, .thread {
-  border-bottom: 1px solid var(--border);
+  gap: 12px;
   padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
   transition: background 0.15s;
 }
 
-.tweet:hover, .thread:hover {
+.tweet:hover {
   background: rgba(255,255,255,0.03);
 }
 
-.tweet-item {
-  margin-bottom: 4px;
+.avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #2f3336;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.tweet-body {
+  flex: 1;
+  min-width: 0;
 }
 
 .tweet-header {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  gap: 6px;
+  align-items: baseline;
   margin-bottom: 2px;
+  font-size: 15px;
 }
 
-.date {
+.tweet-header .name {
+  font-weight: 700;
+}
+
+.tweet-header .handle,
+.tweet-header .date {
   color: var(--muted);
   font-size: 13px;
 }
@@ -116,39 +131,41 @@ main {
 }
 
 .media {
-  margin: 8px 0;
+  margin: 8px 0 4px;
   border-radius: 16px;
   overflow: hidden;
-  max-width: 100%;
   border: 1px solid var(--border);
 }
 
 .media img, .media video {
   width: 100%;
-  max-height: 400px;
+  max-height: 380px;
   object-fit: cover;
   display: block;
 }
 
 .actions {
   display: flex;
-  gap: 8px;
+  gap: 4px;
   margin-top: 4px;
 }
 
 button {
   background: transparent;
   color: var(--accent);
-  border: 1px solid var(--accent);
+  border: none;
   border-radius: 9999px;
-  padding: 6px 16px;
-  font-size: 14px;
+  padding: 6px 12px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 button:hover {
-  background: rgba(29, 155, 240, 0.1);
+  background: var(--accent-bg);
 }
 
 button:disabled {
@@ -156,8 +173,18 @@ button:disabled {
   cursor: not-allowed;
 }
 
+.thread .tweet {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.thread .tweet:last-of-type {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+
 #status {
   text-align: center;
   color: var(--muted);
-  padding: 40px 16px;
+  padding: 60px 16px;
 }
