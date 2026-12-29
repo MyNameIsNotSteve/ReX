@@ -1,4 +1,5 @@
 const HASHTAG_KEY = 'rex_hashtag';
+const TRUNCATE_LENGTH = 280;
 
 function loadHashtag() {
   const input = document.getElementById('hashtag');
@@ -52,6 +53,24 @@ function renderThread(thread, container) {
     el.className = 'tweet';
     el.innerHTML = renderTweetHTML(tweet);
 
+    // Wire up expand button if present
+    const expandBtn = el.querySelector('.expand-btn');
+    if (expandBtn) {
+      expandBtn.onclick = () => {
+        const textEl = el.querySelector('.text');
+        const isExpanded = textEl.dataset.expanded === 'true';
+        if (isExpanded) {
+          textEl.innerHTML = escapeHTML(textEl.dataset.short);
+          expandBtn.textContent = 'Show more';
+          textEl.dataset.expanded = 'false';
+        } else {
+          textEl.innerHTML = escapeHTML(textEl.dataset.full);
+          expandBtn.textContent = 'Show less';
+          textEl.dataset.expanded = 'true';
+        }
+      };
+    }
+
     const actions = el.querySelector('.actions');
 
     const btn = document.createElement('button');
@@ -85,6 +104,10 @@ function renderTweetHTML(tweet) {
     ? `<img class="avatar" src="/avatar" alt="">`
     : `<div class="avatar">${initial}</div>`;
 
+  const fullText = tweet.text || '';
+  const isLong = fullText.length > TRUNCATE_LENGTH;
+  const shortText = isLong ? fullText.slice(0, TRUNCATE_LENGTH).trim() + '…' : fullText;
+
   let mediaHTML = '';
   if (tweet.media && tweet.media.length) {
     mediaHTML = '<div class="media">' + tweet.media.map(m => {
@@ -96,6 +119,8 @@ function renderTweetHTML(tweet) {
     }).join('') + '</div>';
   }
 
+  const expandBtn = isLong ? `<button class="expand-btn">Show more</button>` : '';
+
   return `
     ${avatarHTML}
     <div class="tweet-body">
@@ -104,7 +129,8 @@ function renderTweetHTML(tweet) {
         <span class="handle">@${escapeHTML(handle)}</span>
         <span class="date">· ${date}</span>
       </div>
-      <div class="text">${escapeHTML(tweet.text || '')}</div>
+      <div class="text" data-full="${escapeHTML(fullText)}" data-short="${escapeHTML(shortText)}" data-expanded="false">${escapeHTML(shortText)}</div>
+      ${expandBtn}
       ${mediaHTML}
       <div class="actions"></div>
     </div>
@@ -144,8 +170,6 @@ async function repost(thread, button) {
         media: t.media || []
       };
     }
-
-    console.log('Reposting with hashtag:', hashtag, payload);
 
     const res = await fetch(endpoint, {
       method: 'POST',
