@@ -12,11 +12,12 @@ MEDIA_FOLDER = 'twitter_archive/media'
 
 # Load Twitter credentials
 load_dotenv()
-auth = tweepy.OAuth1UserHandler(
-    os.getenv("API_KEY"), os.getenv("API_SECRET"),
-    os.getenv("ACCESS_TOKEN"), os.getenv("ACCESS_SECRET")
+client = tweepy.Client(
+    consumer_key=os.getenv("API_KEY"),
+    consumer_secret=os.getenv("API_SECRET"),
+    access_token=os.getenv("ACCESS_TOKEN"),
+    access_token_secret=os.getenv("ACCESS_SECRET")
 )
-api = tweepy.API(auth)
 
 @app.route('/')
 def index():
@@ -47,11 +48,12 @@ def retweet():
     if not text:
         return jsonify({"status": "error", "message": "No text provided"}), 400
     try:
-        result = api.update_status(status=text)
-        log(f"🔁 Retweeted: {result.id}")
-        return jsonify({"status": "success", "id": result.id})
+        result = client.create_tweet(text=text)
+        tweet_id = result.data["id"]
+        log(f"🔁 Posted: {tweet_id}")
+        return jsonify({"status": "success", "id": tweet_id})
     except Exception as e:
-        log(f"❌ Error retweeting: {e}")
+        log(f"❌ Error posting: {e}")
         return jsonify({"status": "error", "message": str(e)}), 500
 
 @app.route('/rethread', methods=['POST'])
@@ -64,11 +66,11 @@ def rethread():
             if not text:
                 continue
             if prev_tweet_id:
-                status = api.update_status(status=text, in_reply_to_status_id=prev_tweet_id, auto_populate_reply_metadata=True)
+                result = client.create_tweet(text=text, in_reply_to_tweet_id=prev_tweet_id)
             else:
-                status = api.update_status(status=text)
-            log(f"🧵 Tweeted part of thread: {status.id}")
-            prev_tweet_id = status.id
+                result = client.create_tweet(text=text)
+            prev_tweet_id = result.data["id"]
+            log(f"🧵 Posted thread part: {prev_tweet_id}")
         return jsonify({"status": "success"})
     except Exception as e:
         log(f"❌ Error rethreading: {e}")
