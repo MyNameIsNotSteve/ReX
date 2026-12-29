@@ -8,8 +8,7 @@ import tweepy
 from dotenv import load_dotenv
 from logger import log
 from werkzeug.utils import secure_filename
-import subprocess
-import shutil
+import zipfile
 
 app = Flask(__name__, static_folder='static', template_folder='templates')
 app.secret_key = os.getenv("FLASK_SECRET", "rex-local-secret-change-me")
@@ -18,6 +17,7 @@ TWEETS_JSON_PATH = 'twitter_archive/tweets.json'
 MEDIA_FOLDER = 'twitter_archive/media'
 AVATAR_PATH = 'twitter_archive/avatar.jpg'
 DROP_DIR = 'drop_zips_here'
+EXPORTS_DIR = 'exports'
 
 load_dotenv()
 CLIENT_ID = os.getenv("CLIENT_ID")
@@ -102,6 +102,20 @@ def count_tweets():
     except Exception:
         return 0
 
+def extract_zip(zip_path):
+    base_name = os.path.splitext(os.path.basename(zip_path))[0]
+    target_path = os.path.join(EXPORTS_DIR, base_name)
+    counter = 1
+    original = target_path
+    while os.path.exists(target_path):
+        target_path = f"{original}_{counter}"
+        counter += 1
+    os.makedirs(target_path, exist_ok=True)
+    with zipfile.ZipFile(zip_path, 'r') as zf:
+        zf.extractall(target_path)
+    log(f"✅ Extracted to {target_path}")
+    return target_path
+
 @app.route('/import', methods=['POST'])
 def import_archive():
     if 'file' not in request.files:
@@ -111,37 +125,53 @@ def import_archive():
         return jsonify({"status": "error", "message": "Please upload a .zip file"}), 400
 
     os.makedirs(DROP_DIR, exist_ok=True)
+    os.makedirs(EXPORTS_DIR, exist_ok=True)
+
     filename = secure_filename(file.filename)
     zip_path = os.path.join(DROP_DIR, filename)
     file.save(zip_path)
     log(f"📦 Saved upload: {zip_path}")
 
     before = count_tweets()
+    logs = [f"Saved {filename}"]
 
-    # Run the existing importer (non-interactive)
     try:
-        result = subprocess.run(
-            ["python", "import_archives.py"],
-            capture_output=True, text=True, timeout=600
+        extract_zip(zip_path)
+        logs.append("Extracted ZIP")
+
+        # Run the build in-process
+        import build_json
+        build_json.EXPORT_DIR = EXPORTS_DIR
+        # Re-run main logic
+        from build_json import (
+            load_account_info, find_and_copy_avatar, find_media_dirs,
+            load_note_tweets, load_and_dedupe_tweets, group_threads,
+            build_json_export, OUTPUT_JSON
         )
-        output = (result.stdout or "") + (result.stderr or "")
-        log(f"Import finished (exit {result.returncode})")
-    except subprocess.TimeoutExpired:
-        return jsonify({"status": "error", "message": "Import timed out"}), 500
+        account_info = load_account_info(EXPORTS_DIR)
+        avatar = find_and_copy_avatar(EXPORTS_DIR)
+        media_dirs = find_media_dirs(EXPORTS_DIR)
+        note_texts = load_note_tweets(EXPORTS_DIR)
+        tweets = load_and_dedupe_tweets(EXPORTS_DIR)
+        threads = group_threads(tweets)
+        export_data = build_json_export(threads, media_dirs, account_info, avatar, note_texts)
+        os.makedirs(os.path.dirname(OUTPUT_JSON), exist_ok=True)
+        with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
+            json.dump(export_data, f, indent=2)
+        logs.append(f"Built {len(export_data)} thread groups")
     except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
+        log(f"❌ Import error: {e}")
+        return jsonify({"status": "error", "message": str(e), "log": "\n".join(logs)}), 500
+    finally:
+        try:
+            os.remove(zip_path)
+        except Exception:
+            pass
 
     after = count_tweets()
     added = max(0, after - before)
-    duplicates = max(0, before)  # rough; exact dups are logged by build
-
-    # Clean up the ZIP we just imported
-    try:
-        os.remove(zip_path)
-    except Exception:
-        pass
-
     summary = f"Imported {added} new tweets. Total in archive: {after}."
+    logs.append(summary)
     log(summary)
 
     return jsonify({
@@ -149,7 +179,7 @@ def import_archive():
         "added": added,
         "total": after,
         "summary": summary,
-        "log": output[-4000:] if output else ""
+        "log": "\n".join(logs)
     })
 
 def get_client():
