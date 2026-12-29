@@ -94,13 +94,29 @@ def avatar():
         return send_from_directory(os.path.dirname(AVATAR_PATH), os.path.basename(AVATAR_PATH))
     return "", 404
 
-def count_tweets():
+def count_tweets(path=None):
+    path = path or TWEETS_JSON_PATH
     try:
-        with open(TWEETS_JSON_PATH, 'r', encoding='utf-8') as f:
+        with open(path, 'r', encoding='utf-8') as f:
             data = json.load(f)
         return sum(len(t) for t in data)
     except Exception:
         return 0
+
+def load_existing_tweets():
+    """Load current tweets.json into a dict keyed by id."""
+    existing = {}
+    try:
+        with open(TWEETS_JSON_PATH, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        for thread in data:
+            for tweet in thread:
+                tid = tweet.get("id")
+                if tid:
+                    existing[tid] = tweet
+    except Exception:
+        pass
+    return existing
 
 def extract_zip(zip_path):
     base_name = os.path.splitext(os.path.basename(zip_path))[0]
@@ -132,33 +148,42 @@ def import_archive():
     file.save(zip_path)
     log(f"📦 Saved upload: {zip_path}")
 
-    before = count_tweets()
-    logs = [f"Saved {filename}"]
+    before_count = count_tweets()
+    logs = [f"Saved {filename}", f"Existing tweets before import: {before_count}"]
 
     try:
         extract_zip(zip_path)
         logs.append("Extracted ZIP")
 
-        # Run the build in-process
-        import build_json
-        build_json.EXPORT_DIR = EXPORTS_DIR
-        # Re-run main logic
+        # Rebuild from ALL exports (old + new)
         from build_json import (
             load_account_info, find_and_copy_avatar, find_media_dirs,
             load_note_tweets, load_and_dedupe_tweets, group_threads,
             build_json_export, OUTPUT_JSON
         )
+
+        # Count export folders
+        export_folders = [d for d in os.listdir(EXPORTS_DIR) if os.path.isdir(os.path.join(EXPORTS_DIR, d))]
+        logs.append(f"Scanning {len(export_folders)} export folders")
+
         account_info = load_account_info(EXPORTS_DIR)
         avatar = find_and_copy_avatar(EXPORTS_DIR)
         media_dirs = find_media_dirs(EXPORTS_DIR)
         note_texts = load_note_tweets(EXPORTS_DIR)
         tweets = load_and_dedupe_tweets(EXPORTS_DIR)
+        logs.append(f"Found {len(tweets)} unique tweets across all exports")
+
         threads = group_threads(tweets)
         export_data = build_json_export(threads, media_dirs, account_info, avatar, note_texts)
+
         os.makedirs(os.path.dirname(OUTPUT_JSON), exist_ok=True)
         with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
             json.dump(export_data, f, indent=2)
-        logs.append(f"Built {len(export_data)} thread groups")
+
+        after_count = sum(len(t) for t in export_data)
+        added = max(0, after_count - before_count)
+        logs.append(f"Built {len(export_data)} thread groups, {after_count} total tweets")
+
     except Exception as e:
         log(f"❌ Import error: {e}")
         return jsonify({"status": "error", "message": str(e), "log": "\n".join(logs)}), 500
@@ -168,16 +193,14 @@ def import_archive():
         except Exception:
             pass
 
-    after = count_tweets()
-    added = max(0, after - before)
-    summary = f"Imported {added} new tweets. Total in archive: {after}."
+    summary = f"Imported {added} new tweets. Total in archive: {after_count}."
     logs.append(summary)
     log(summary)
 
     return jsonify({
         "status": "success",
         "added": added,
-        "total": after,
+        "total": after_count,
         "summary": summary,
         "log": "\n".join(logs)
     })
