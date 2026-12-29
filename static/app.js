@@ -32,29 +32,39 @@ function getHashtag() {
 function renderThread(thread, container) {
   const isThread = thread.length > 1;
   const wrapper = document.createElement('div');
-  wrapper.className = isThread ? 'thread' : 'tweet';
+  wrapper.className = isThread ? 'thread' : '';
 
   thread.forEach((tweet, idx) => {
     const el = document.createElement('div');
-    el.className = 'tweet-item';
-    if (isThread && idx > 0) el.style.marginLeft = '16px';
-    el.innerHTML = renderTweetHTML(tweet);
+    el.className = 'tweet';
+    el.innerHTML = renderTweetHTML(tweet, idx === 0 && isThread);
+    
+    // Individual repost button for every tweet
+    const actions = el.querySelector('.actions');
+    const btn = document.createElement('button');
+    btn.textContent = '↻ Repost';
+    btn.onclick = () => repost([tweet], btn);
+    actions.appendChild(btn);
+
+    // Thread repost button only on the first tweet of a thread
+    if (isThread && idx === 0) {
+      const threadBtn = document.createElement('button');
+      threadBtn.textContent = '↻ Repost thread';
+      threadBtn.onclick = () => repost(thread, threadBtn);
+      actions.appendChild(threadBtn);
+    }
+
     wrapper.appendChild(el);
   });
-
-  const actions = document.createElement('div');
-  actions.className = 'actions';
-  const btn = document.createElement('button');
-  btn.textContent = isThread ? 'Repost thread' : 'Repost';
-  btn.onclick = () => repost(thread, btn);
-  actions.appendChild(btn);
-  wrapper.appendChild(actions);
 
   container.appendChild(wrapper);
 }
 
-function renderTweetHTML(tweet) {
-  const date = new Date(tweet.created_at).toLocaleString();
+function renderTweetHTML(tweet, isFirstInThread) {
+  const date = new Date(tweet.created_at).toLocaleString(undefined, {
+    month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'
+  });
+
   let mediaHTML = '';
   if (tweet.media && tweet.media.length) {
     mediaHTML = '<div class="media">' + tweet.media.map(m => {
@@ -62,16 +72,22 @@ function renderTweetHTML(tweet) {
       if (m.type === 'video' || m.type === 'animated_gif') {
         return `<video controls src="${src}"></video>`;
       }
-      return `<img src="${src}" alt="media">`;
+      return `<img src="${src}" alt="">`;
     }).join('') + '</div>';
   }
 
   return `
-    <div class="tweet-header">
-      <span class="date">${date}</span>
+    <div class="avatar">R</div>
+    <div class="tweet-body">
+      <div class="tweet-header">
+        <span class="name">Archive</span>
+        <span class="handle">@archive</span>
+        <span class="date">· ${date}</span>
+      </div>
+      <div class="text">${escapeHTML(tweet.text || '')}</div>
+      ${mediaHTML}
+      <div class="actions"></div>
     </div>
-    <div class="text">${escapeHTML(tweet.text || '')}</div>
-    ${mediaHTML}
   `;
 }
 
@@ -104,8 +120,6 @@ async function repost(thread, button) {
       payload = { text: hashtag ? text + ' ' + hashtag : text };
     }
 
-    console.log('Posting to', endpoint, payload);
-
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -113,8 +127,6 @@ async function repost(thread, button) {
     });
 
     const text = await res.text();
-    console.log('Response status:', res.status, 'body:', text);
-
     let result;
     try {
       result = JSON.parse(text);
@@ -135,7 +147,6 @@ async function repost(thread, button) {
     alert(err.message);
     button.disabled = false;
     button.textContent = original;
-    console.error(err);
   }
 }
 
