@@ -2,13 +2,9 @@ import os
 import json
 
 EXPORT_DIR = "exports"
+TARGET = "bake me a gay cake"
 
-TARGETS = [
-    "Come now, you rich, weep and howl",
-    "What he said: 'I'm about to give you some direct feedback"
-]
-
-print("=== Searching for the two tweets ===")
+print("=== Looking for the tweet ===")
 for root, _, files in os.walk(EXPORT_DIR):
     for file in files:
         if file == "tweets.js":
@@ -23,18 +19,17 @@ for root, _, files in os.walk(EXPORT_DIR):
                 for item in data:
                     t = item.get("tweet", item)
                     text = t.get("full_text") or t.get("text") or ""
-                    for target in TARGETS:
-                        if target in text:
-                            print(f"\nFound in {path}")
-                            print(f"  id_str: {t.get('id_str')}")
-                            print(f"  truncated: {t.get('truncated')}")
-                            print(f"  text length: {len(text)}")
-                            print(f"  text ends: {text[-40]!r}")
-                            print(f"  Keys: {list(t.keys())}")
+                    if TARGET in text:
+                        print(f"\nFound in {path}")
+                        print(f"  id_str: {t.get('id_str')}")
+                        print(f"  truncated: {t.get('truncated')}")
+                        print(f"  text length: {len(text)}")
+                        print(f"  FULL TEXT:\n{text}")
+                        print("---")
             except Exception as e:
-                print(f"Error in {path}: {e}")
+                print(f"Error: {e}")
 
-print("\n=== All note texts ===")
+print("\n=== Looking for matching note ===")
 for root, _, files in os.walk(EXPORT_DIR):
     for file in files:
         if file == "note-tweet.js":
@@ -50,9 +45,11 @@ for root, _, files in os.walk(EXPORT_DIR):
                     note = item.get("noteTweet", item)
                     core = note.get("core", {})
                     text = core.get("text", "")
-                    if text:
-                        print(f"\nNote {note.get('noteTweetId')}:")
-                        print(f"  {text[:100]!r}...")
+                    if "bakery" in text.lower() or "gay cake" in text.lower() or "gun shop" in text.lower():
+                        print(f"\nNote in {path}")
+                        print(f"  noteTweetId: {note.get('noteTweetId')}")
                         print(f"  length: {len(text)}")
+                        print(f"  FULL NOTE:\n{text}")
+                        print("---")
             except Exception:
                 pass
