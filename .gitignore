@@ -1,0 +1,9 @@
+.env
+logs/
+twitter_archive/
+exports/
+drop_zips_here/
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
