@@ -13,18 +13,16 @@ for root, _, files in os.walk(EXPORT_DIR):
                     raw = f.read()
                 json_start = raw.find('[')
                 if json_start == -1:
-                    print("  No JSON array found")
                     continue
                 data = json.loads(raw[json_start:])
-                print(f"  Total items: {len(data)}")
-                if data:
-                    item = data[0]
-                    print(f"  First item keys: {list(item.keys())}")
-                    note = item.get("noteTweet", item)
-                    print(f"  noteTweet keys: {list(note.keys()) if isinstance(note, dict) else type(note)}")
-                    print(f"  Sample id: {note.get('id') or note.get('id_str')}")
-                    text = note.get('text') or note.get('full_text') or ''
-                    print(f"  Sample text length: {len(text)}")
-                    print(f"  Sample text preview: {text[:200]}")
+                if not data:
+                    print("  Empty")
+                    continue
+                item = data[0]
+                note = item.get("noteTweet", item)
+                print(f"  noteTweetId: {note.get('noteTweetId')}")
+                core = note.get("core", {})
+                print(f"  core keys: {list(core.keys())}")
+                print(json.dumps(core, indent=2)[:800])
             except Exception as e:
                 print(f"  Error: {e}")
