@@ -1,3 +1,23 @@
+const HASHTAG_KEY = 'rex_hashtag';
+
+function loadHashtag() {
+  const input = document.getElementById('hashtag');
+  const saved = localStorage.getItem(HASHTAG_KEY);
+  input.value = saved !== null ? saved : '#oldtweets';
+}
+
+function saveHashtag() {
+  const input = document.getElementById('hashtag');
+  localStorage.setItem(HASHTAG_KEY, input.value);
+}
+
+function getHashtag() {
+  const input = document.getElementById('hashtag');
+  let tag = (input.value || '').trim();
+  if (tag && !tag.startsWith('#')) tag = '#' + tag;
+  return tag;
+}
+
 async function loadTweets() {
   const timeline = document.getElementById('timeline');
   const status = document.getElementById('status');
@@ -20,13 +40,6 @@ async function loadTweets() {
     status.textContent = 'Error loading tweets: ' + err.message;
     console.error(err);
   }
-}
-
-function getHashtag() {
-  const input = document.getElementById('hashtag');
-  let tag = (input.value || '').trim();
-  if (tag && !tag.startsWith('#')) tag = '#' + tag;
-  return tag;
 }
 
 function renderThread(thread, container) {
@@ -132,6 +145,8 @@ async function repost(thread, button) {
       };
     }
 
+    console.log('Reposting with hashtag:', hashtag, payload);
+
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -162,4 +177,8 @@ async function repost(thread, button) {
   }
 }
 
+// Init
+loadHashtag();
+document.getElementById('hashtag').addEventListener('change', saveHashtag);
+document.getElementById('hashtag').addEventListener('blur', saveHashtag);
 loadTweets();
