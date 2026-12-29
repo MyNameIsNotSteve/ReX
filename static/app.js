@@ -37,16 +37,17 @@ function renderThread(thread, container) {
   thread.forEach((tweet, idx) => {
     const el = document.createElement('div');
     el.className = 'tweet';
-    el.innerHTML = renderTweetHTML(tweet, idx === 0 && isThread);
-    
-    // Individual repost button for every tweet
+    el.innerHTML = renderTweetHTML(tweet);
+
     const actions = el.querySelector('.actions');
+
+    // Individual repost for this tweet
     const btn = document.createElement('button');
     btn.textContent = '↻ Repost';
     btn.onclick = () => repost([tweet], btn);
     actions.appendChild(btn);
 
-    // Thread repost button only on the first tweet of a thread
+    // Thread repost only on the root tweet
     if (isThread && idx === 0) {
       const threadBtn = document.createElement('button');
       threadBtn.textContent = '↻ Repost thread';
@@ -60,10 +61,15 @@ function renderThread(thread, container) {
   container.appendChild(wrapper);
 }
 
-function renderTweetHTML(tweet, isFirstInThread) {
+function renderTweetHTML(tweet) {
   const date = new Date(tweet.created_at).toLocaleString(undefined, {
     month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'
   });
+
+  const user = tweet.user || {};
+  const name = user.name || 'Archive';
+  const handle = user.screen_name || 'archive';
+  const initial = (name[0] || 'A').toUpperCase();
 
   let mediaHTML = '';
   if (tweet.media && tweet.media.length) {
@@ -77,11 +83,11 @@ function renderTweetHTML(tweet, isFirstInThread) {
   }
 
   return `
-    <div class="avatar">R</div>
+    <div class="avatar">${initial}</div>
     <div class="tweet-body">
       <div class="tweet-header">
-        <span class="name">Archive</span>
-        <span class="handle">@archive</span>
+        <span class="name">${escapeHTML(name)}</span>
+        <span class="handle">@${escapeHTML(handle)}</span>
         <span class="date">· ${date}</span>
       </div>
       <div class="text">${escapeHTML(tweet.text || '')}</div>
