@@ -1,4 +1,5 @@
 import os
+import sys
 import zipfile
 import shutil
 import subprocess
@@ -11,7 +12,6 @@ def extract_zip_to_exports(zip_path, dest_dir):
     base_name = os.path.splitext(os.path.basename(zip_path))[0]
     target_path = os.path.join(dest_dir, base_name)
 
-    # Avoid overwriting existing data
     counter = 1
     original_target = target_path
     while os.path.exists(target_path):
@@ -27,10 +27,15 @@ def extract_zip_to_exports(zip_path, dest_dir):
     return target_path
 
 def delete_zip_files(zip_files):
-    print("\033[91m")  # RED text
+    # Skip interactive prompt when not running in a terminal (e.g. from web UI)
+    if not sys.stdin.isatty():
+        log("Non-interactive mode: leaving ZIPs in drop_zips_here (web UI cleans them up)")
+        return
+
+    print("\033[91m")
     print("⚠️  WARNING: This will delete the original ZIP files ONLY from the 'drop_zips_here' folder.")
     print("⚠️  It will NOT touch your original files outside that folder.")
-    print("\033[0m")  # Reset color
+    print("\033[0m")
     confirm = input("Type 'yes' to delete the ZIP files in drop_zips_here: ").strip().lower()
     if confirm == 'yes':
         for zip_file in zip_files:
@@ -57,7 +62,6 @@ def process_all_zips():
     else:
         log(f"⚠️ No ZIP files found in '{DROP_DIR}' — rebuilding from existing exports folder")
 
-    # Always run the build, whether we extracted new ZIPs or are using existing exports
     log("🛠️ Starting tweet archive build...")
     subprocess.run(["python", "build_json.py"])
 
