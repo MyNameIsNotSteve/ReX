@@ -26,7 +26,7 @@ def get_oauth2_handler():
     return tweepy.OAuth2UserHandler(
         client_id=CLIENT_ID,
         redirect_uri=REDIRECT_URI,
-        scope=["tweet.read", "tweet.write", "users.read", "media.write", "offline.access"],
+        scope=["tweet.read", "tweet.write", "users.read", "offline.access"],
         client_secret=CLIENT_SECRET
     )
 
@@ -88,15 +88,11 @@ def get_client():
     return tweepy.Client(user_token)
 
 def upload_media(client, filename):
-    """Upload a local media file and return media_id."""
     path = os.path.join(MEDIA_FOLDER, filename)
     if not os.path.exists(path):
         log(f"  Media file not found: {path}")
         return None
     try:
-        # Use the v1.1 media upload endpoint via OAuth 1.0a fallback if needed,
-        # but with OAuth 2.0 user token we use the simple upload for images.
-        # For full reliability, fall back to tweepy API v1.1 if available.
         auth = tweepy.OAuth1UserHandler(
             os.getenv("API_KEY"), os.getenv("API_SECRET"),
             os.getenv("ACCESS_TOKEN"), os.getenv("ACCESS_SECRET")
