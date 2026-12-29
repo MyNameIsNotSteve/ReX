@@ -1,0 +1,112 @@
+async function loadTweets() {
+  const timeline = document.getElementById('timeline');
+  const status = document.getElementById('status');
+  status.textContent = 'Loading archive…';
+
+  try {
+    const res = await fetch('/tweets');
+    if (!res.ok) throw new Error('Failed to load tweets');
+    const data = await res.json();
+
+    timeline.innerHTML = '';
+    if (!data || data.length === 0) {
+      status.textContent = 'No tweets found. Import an archive first.';
+      return;
+    }
+
+    status.textContent = '';
+    data.forEach(thread => renderThread(thread, timeline));
+  } catch (err) {
+    status.textContent = 'Error loading tweets: ' + err.message;
+    console.error(err);
+  }
+}
+
+function renderThread(thread, container) {
+  const isThread = thread.length > 1;
+  const wrapper = document.createElement('div');
+  wrapper.className = isThread ? 'thread' : 'tweet';
+
+  thread.forEach((tweet, idx) => {
+    const el = document.createElement('div');
+    el.className = 'tweet-item';
+    if (isThread && idx > 0) el.style.marginLeft = '16px';
+    el.innerHTML = renderTweetHTML(tweet);
+    wrapper.appendChild(el);
+  });
+
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+  const btn = document.createElement('button');
+  btn.textContent = isThread ? 'Repost thread' : 'Repost';
+  btn.onclick = () => repost(thread, btn);
+  actions.appendChild(btn);
+  wrapper.appendChild(actions);
+
+  container.appendChild(wrapper);
+}
+
+function renderTweetHTML(tweet) {
+  const date = new Date(tweet.created_at).toLocaleString();
+  let mediaHTML = '';
+  if (tweet.media && tweet.media.length) {
+    mediaHTML = tweet.media.map(m => {
+      const src = `/media/${encodeURIComponent(m.filename)}`;
+      if (m.type === 'video' || m.type === 'animated_gif') {
+        return `<video class="media" controls src="${src}"></video>`;
+      }
+      return `<img class="media" src="${src}" alt="media">`;
+    }).join('');
+  }
+
+  return `
+    <div class="tweet-header">
+      <span class="date">${date}</span>
+    </div>
+    <div class="text">${escapeHTML(tweet.text || '')}</div>
+    ${mediaHTML}
+  `;
+}
+
+function escapeHTML(str) {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+async function repost(thread, button) {
+  button.disabled = true;
+  const original = button.textContent;
+  button.textContent = 'Posting…';
+
+  try {
+    const endpoint = thread.length > 1 ? '/rethread' : '/retweet';
+    const payload = thread.length > 1 ? thread : { text: thread[0].text };
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    const result = await res.json();
+    if (result.status === 'success') {
+      button.textContent = 'Posted!';
+    } else {
+      button.textContent = 'Failed';
+      alert(result.message || 'Posting failed');
+      button.disabled = false;
+      button.textContent = original;
+    }
+  } catch (err) {
+    button.textContent = 'Error';
+    alert(err.message);
+    button.disabled = false;
+    button.textContent = original;
+  }
+}
+
+loadTweets();
