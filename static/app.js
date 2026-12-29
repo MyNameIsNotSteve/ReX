@@ -1,5 +1,5 @@
 const HASHTAG_KEY = 'rex_hashtag';
-const TRUNCATE_LENGTH = 280;
+const TRUNCATE_LENGTH = 240;
 
 function loadHashtag() {
   const input = document.getElementById('hashtag');
@@ -43,6 +43,12 @@ async function loadTweets() {
   }
 }
 
+function looksTruncated(text) {
+  if (!text) return false;
+  const t = text.trim();
+  return t.length > TRUNCATE_LENGTH || t.endsWith('…') || t.endsWith('...') || t.endsWith('....');
+}
+
 function renderThread(thread, container) {
   const isThread = thread.length > 1;
   const wrapper = document.createElement('div');
@@ -53,18 +59,17 @@ function renderThread(thread, container) {
     el.className = 'tweet';
     el.innerHTML = renderTweetHTML(tweet);
 
-    // Wire up expand button if present
     const expandBtn = el.querySelector('.expand-btn');
     if (expandBtn) {
       expandBtn.onclick = () => {
         const textEl = el.querySelector('.text');
         const isExpanded = textEl.dataset.expanded === 'true';
         if (isExpanded) {
-          textEl.innerHTML = escapeHTML(textEl.dataset.short);
+          textEl.textContent = textEl.dataset.short;
           expandBtn.textContent = 'Show more';
           textEl.dataset.expanded = 'false';
         } else {
-          textEl.innerHTML = escapeHTML(textEl.dataset.full);
+          textEl.textContent = textEl.dataset.full;
           expandBtn.textContent = 'Show less';
           textEl.dataset.expanded = 'true';
         }
@@ -105,8 +110,10 @@ function renderTweetHTML(tweet) {
     : `<div class="avatar">${initial}</div>`;
 
   const fullText = tweet.text || '';
-  const isLong = fullText.length > TRUNCATE_LENGTH;
-  const shortText = isLong ? fullText.slice(0, TRUNCATE_LENGTH).trim() + '…' : fullText;
+  const truncated = looksTruncated(fullText);
+  const shortText = truncated && fullText.length > TRUNCATE_LENGTH
+    ? fullText.slice(0, TRUNCATE_LENGTH).trim() + '…'
+    : fullText;
 
   let mediaHTML = '';
   if (tweet.media && tweet.media.length) {
@@ -119,7 +126,7 @@ function renderTweetHTML(tweet) {
     }).join('') + '</div>';
   }
 
-  const expandBtn = isLong ? `<button class="expand-btn">Show more</button>` : '';
+  const expandBtn = truncated ? `<button class="expand-btn">Show more</button>` : '';
 
   return `
     ${avatarHTML}
@@ -201,7 +208,6 @@ async function repost(thread, button) {
   }
 }
 
-// Init
 loadHashtag();
 document.getElementById('hashtag').addEventListener('change', saveHashtag);
 document.getElementById('hashtag').addEventListener('blur', saveHashtag);
