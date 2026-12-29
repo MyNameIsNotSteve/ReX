@@ -31,7 +31,6 @@ def load_and_dedupe_tweets(export_dir):
                             continue
                         json_data = json.loads(raw[json_start:])
                         for item in json_data:
-                            # Handle both {"tweet": {...}} and direct tweet objects
                             tweet = item.get("tweet", item)
                             tid = tweet.get("id_str")
                             if tid:
@@ -54,20 +53,49 @@ def extract_media(tweet):
             media_list.append({"filename": filename, "type": media_type})
     return media_list
 
-def copy_media_files(media_refs, media_src_dirs):
+def find_and_copy_media(tweet_id, media_items, media_src_dirs):
+    """Find the real local file for each media item and copy it. Return list with local filenames."""
     os.makedirs(MEDIA_DST_DIR, exist_ok=True)
-    copied = set()
-    for ref in media_refs:
-        dst = os.path.join(MEDIA_DST_DIR, ref)
-        if os.path.exists(dst):
-            continue
+    result = []
+    for item in media_items:
+        cdn_name = item["filename"]
+        candidates = [
+            cdn_name,                          # exact CDN name
+            f"{tweet_id}-{cdn_name}",         # tweet_id-prefixed (common)
+        ]
+        # Also any file that starts with the tweet ID
+        found = None
+        local_name = None
         for src_dir in media_src_dirs:
-            src = os.path.join(src_dir, ref)
-            if os.path.exists(src):
-                shutil.copy2(src, dst)
-                copied.add(ref)
+            for cand in candidates:
+                src = os.path.join(src_dir, cand)
+                if os.path.exists(src):
+                    found = src
+                    local_name = cand
+                    break
+            if found:
                 break
-    return copied
+            # Fallback: any file starting with tweet_id-
+            try:
+                for fname in os.listdir(src_dir):
+                    if fname.startswith(f"{tweet_id}-"):
+                        found = os.path.join(src_dir, fname)
+                        local_name = fname
+                        break
+            except OSError:
+                pass
+            if found:
+                break
+
+        if found and local_name:
+            dst = os.path.join(MEDIA_DST_DIR, local_name)
+            if not os.path.exists(dst):
+                shutil.copy2(found, dst)
+            result.append({"filename": local_name, "type": item["type"]})
+        else:
+            # Keep the CDN name as fallback (will 404)
+            result.append({"filename": cdn_name, "type": item["type"]})
+    return result
 
 def group_threads(tweets):
     tweets_by_id = {t["tweet"]["id_str"]: t for t in tweets}
@@ -85,15 +113,15 @@ def group_threads(tweets):
 
 def build_json_export(threads, media_src_dirs):
     output = []
-    all_media_refs = set()
+    total_copied = 0
 
     for thread in threads:
         cleaned_thread = []
         for tweet in thread:
             t = tweet["tweet"]
-            media = extract_media(t)
-            for m in media:
-                all_media_refs.add(m["filename"])
+            raw_media = extract_media(t)
+            media = find_and_copy_media(t["id_str"], raw_media, media_src_dirs)
+            total_copied += len([m for m in media if m["filename"] != raw_media[media.index(m)]["filename"] if raw_media else True])
             cleaned_thread.append({
                 "id": t["id_str"],
                 "text": t.get("full_text") or t.get("text"),
@@ -103,8 +131,7 @@ def build_json_export(threads, media_src_dirs):
             })
         output.append(cleaned_thread)
 
-    copied_media = copy_media_files(all_media_refs, media_src_dirs)
-    log(f"📁 Copied {len(copied_media)} media files to {MEDIA_DST_DIR}")
+    log(f"📁 Media processing complete (files copied to {MEDIA_DST_DIR})")
     return output
 
 if __name__ == "__main__":
