@@ -70,10 +70,10 @@ function renderTweetHTML(tweet) {
 
 function escapeHTML(str) {
   return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"')
     .replace(/'/g, '&#039;');
 }
 
@@ -86,18 +86,29 @@ async function repost(thread, button) {
     const endpoint = thread.length > 1 ? '/rethread' : '/retweet';
     const payload = thread.length > 1 ? thread : { text: thread[0].text };
 
+    console.log('Posting to', endpoint, payload);
+
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
 
-    const result = await res.json();
-    if (result.status === 'success') {
+    const text = await res.text();
+    console.log('Response status:', res.status, 'body:', text);
+
+    let result;
+    try {
+      result = JSON.parse(text);
+    } catch {
+      result = { status: 'error', message: text || `HTTP ${res.status}` };
+    }
+
+    if (res.ok && result.status === 'success') {
       button.textContent = 'Posted!';
     } else {
       button.textContent = 'Failed';
-      alert(result.message || 'Posting failed');
+      alert(result.message || `HTTP ${res.status}`);
       button.disabled = false;
       button.textContent = original;
     }
@@ -106,6 +117,7 @@ async function repost(thread, button) {
     alert(err.message);
     button.disabled = false;
     button.textContent = original;
+    console.error(err);
   }
 }
 
