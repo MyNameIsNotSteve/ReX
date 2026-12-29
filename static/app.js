@@ -19,6 +19,85 @@ function getHashtag() {
   return tag;
 }
 
+// Navigation
+function showView(name) {
+  document.getElementById('timeline-view').style.display = name === 'timeline' ? '' : 'none';
+  document.getElementById('import-view').style.display = name === 'import' ? '' : 'none';
+  document.getElementById('view-title').textContent = name === 'import' ? 'Import' : 'Timeline';
+  document.querySelectorAll('.nav-link').forEach(a => {
+    a.classList.toggle('active', a.dataset.view === name);
+  });
+  if (name === 'timeline') loadTweets();
+}
+
+document.querySelectorAll('.nav-link').forEach(a => {
+  a.addEventListener('click', e => {
+    e.preventDefault();
+    showView(a.dataset.view);
+  });
+});
+
+// Import
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+const browseBtn = document.getElementById('browse-btn');
+const importProgress = document.getElementById('import-progress');
+const importStatus = document.getElementById('import-status');
+const importLog = document.getElementById('import-log');
+
+browseBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  fileInput.click();
+});
+dropZone.addEventListener('click', () => fileInput.click());
+
+dropZone.addEventListener('dragover', e => {
+  e.preventDefault();
+  dropZone.classList.add('dragover');
+});
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  if (e.dataTransfer.files.length) uploadFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => {
+  if (fileInput.files.length) uploadFile(fileInput.files[0]);
+});
+
+async function uploadFile(file) {
+  if (!file.name.toLowerCase().endsWith('.zip')) {
+    alert('Please select a .zip file');
+    return;
+  }
+  importProgress.style.display = '';
+  importStatus.textContent = `Importing ${file.name}…`;
+  importLog.textContent = '';
+
+  const form = new FormData();
+  form.append('file', file);
+
+  try {
+    const res = await fetch('/import', { method: 'POST', body: form });
+    const data = await res.json();
+    if (res.ok && data.status === 'success') {
+      importStatus.textContent = data.summary;
+      importLog.textContent = data.log || data.summary;
+      // Refresh timeline data in background
+      loadTweets();
+    } else {
+      importStatus.textContent = 'Import failed';
+      importLog.textContent = data.message || 'Unknown error';
+    }
+  } catch (err) {
+    importStatus.textContent = 'Error';
+    importLog.textContent = err.message;
+  } finally {
+    importProgress.style.display = 'none';
+    fileInput.value = '';
+  }
+}
+
 async function loadTweets() {
   const timeline = document.getElementById('timeline');
   const status = document.getElementById('status');
@@ -104,7 +183,6 @@ function renderTweetHTML(tweet) {
     : `<div class="avatar">${initial}</div>`;
 
   const fullText = tweet.text || '';
-  // Only offer expand if the text is actually longer than the truncated view
   const isLong = fullText.length > TRUNCATE_LENGTH;
   const shortText = isLong ? fullText.slice(0, TRUNCATE_LENGTH).trim() + '…' : fullText;
 
