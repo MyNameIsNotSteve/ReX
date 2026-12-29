@@ -96,7 +96,7 @@ main {
   justify-content: center;
   font-weight: 700;
   font-size: 16px;
-  color: var(--muted);
+  color: var(--text);
 }
 
 .tweet-body {
@@ -110,6 +110,7 @@ main {
   align-items: baseline;
   margin-bottom: 2px;
   font-size: 15px;
+  flex-wrap: wrap;
 }
 
 .tweet-header .name {
@@ -173,14 +174,20 @@ button:disabled {
   cursor: not-allowed;
 }
 
-.thread .tweet {
-  border-bottom: none;
-  padding-bottom: 0;
+/* Thread grouping */
+.thread {
+  border-left: 2px solid #2f3336;
+  margin-left: 20px;
+  padding-left: 0;
 }
 
-.thread .tweet:last-of-type {
+.thread .tweet {
+  border-bottom: none;
+  padding-left: 16px;
+}
+
+.thread .tweet:last-child {
   border-bottom: 1px solid var(--border);
-  padding-bottom: 12px;
 }
 
 #status {
