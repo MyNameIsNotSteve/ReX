@@ -3,6 +3,7 @@ os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"
 
 from flask import Flask, render_template, send_from_directory, jsonify, request, redirect, session
 import json
+import re
 import tweepy
 from dotenv import load_dotenv
 from logger import log
@@ -29,6 +30,14 @@ def get_oauth2_handler():
         scope=["tweet.read", "tweet.write", "users.read", "offline.access"],
         client_secret=CLIENT_SECRET
     )
+
+def clean_text(text):
+    """Remove t.co and pic.x.com / pic.twitter.com links from text."""
+    if not text:
+        return text
+    # Remove common media shortlinks
+    text = re.sub(r'https?://(t\.co|pic\.x\.com|pic\.twitter\.com)/\S+', '', text)
+    return text.strip()
 
 @app.route('/')
 def index():
@@ -108,7 +117,7 @@ def upload_media(client, filename):
 @app.route('/retweet', methods=['POST'])
 def retweet():
     data = request.get_json() or {}
-    text = data.get('text')
+    text = clean_text(data.get('text'))
     media = data.get('media', [])
     if not text and not media:
         return jsonify({"status": "error", "message": "No text or media provided"}), 400
@@ -134,7 +143,7 @@ def rethread():
         client = get_client()
         prev_tweet_id = None
         for tweet in thread:
-            text = tweet.get('text')
+            text = clean_text(tweet.get('text'))
             media = tweet.get('media', [])
             media_ids = []
             for m in media:
