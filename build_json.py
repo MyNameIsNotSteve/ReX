@@ -61,7 +61,7 @@ def load_account_info(export_dir):
     return {"name": "Archive", "screen_name": "archive"}
 
 def load_note_tweets(export_dir):
-    """Load full text from note-tweet.js files. Returns dict of id_str -> full text."""
+    """Load full text from note-tweet.js. Returns dict of id_str -> full text."""
     notes = {}
     for root, _, files in os.walk(export_dir):
         for file in files:
@@ -77,11 +77,12 @@ def load_note_tweets(export_dir):
                         data = json.loads(raw[json_start:])
                         for item in data:
                             note = item.get("noteTweet", item)
-                            tid = note.get("id") or note.get("id_str")
-                            text = note.get("text") or note.get("full_text")
+                            tid = note.get("noteTweetId")
+                            core = note.get("core", {})
+                            text = core.get("text")
                             if tid and text:
                                 notes[str(tid)] = text
-                    log(f"    Loaded {len(notes)} note texts")
+                    log(f"    Loaded {len(notes)} note texts so far")
                 except Exception as e:
                     log(f"  Could not parse note-tweet.js: {e}")
     return notes
