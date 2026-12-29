@@ -1,4 +1,4 @@
-from flask import Flask, render_template, send_from_directory, jsonify, request
+from flask import Flask, render_template, send_from_directory, jsonify, request, redirect, session
 import json
 import os
 import tweepy
@@ -6,18 +6,27 @@ from dotenv import load_dotenv
 from logger import log
 
 app = Flask(__name__, static_folder='static', template_folder='templates')
+app.secret_key = os.getenv("FLASK_SECRET", "rex-local-secret-change-me")
 
 TWEETS_JSON_PATH = 'twitter_archive/tweets.json'
 MEDIA_FOLDER = 'twitter_archive/media'
 
-# Load Twitter credentials
 load_dotenv()
-client = tweepy.Client(
-    consumer_key=os.getenv("API_KEY"),
-    consumer_secret=os.getenv("API_SECRET"),
-    access_token=os.getenv("ACCESS_TOKEN"),
-    access_token_secret=os.getenv("ACCESS_SECRET")
-)
+CLIENT_ID = os.getenv("CLIENT_ID")
+CLIENT_SECRET = os.getenv("CLIENT_SECRET")
+REDIRECT_URI = "http://localhost:5000/callback"
+
+# OAuth 2.0 handler (created on demand)
+def get_oauth2_handler():
+    return tweepy.OAuth2UserHandler(
+        client_id=CLIENT_ID,
+        redirect_uri=REDIRECT_URI,
+        scope=["tweet.read", "tweet.write", "users.read", "offline.access"],
+        client_secret=CLIENT_SECRET
+    )
+
+# Store the user access token in memory for this session
+user_token = None
 
 @app.route('/')
 def index():
@@ -25,7 +34,31 @@ def index():
 
 @app.route('/ping')
 def ping():
-    return jsonify({"status": "ok", "message": "ReX is running"})
+    return jsonify({"status": "ok", "message": "ReX is running", "authorized": bool(user_token)})
+
+@app.route('/authorize')
+def authorize():
+    if not CLIENT_ID:
+        return "CLIENT_ID not set in .env", 500
+    handler = get_oauth2_handler()
+    auth_url = handler.get_authorization_url()
+    session['oauth2_handler'] = handler  # store for callback
+    return redirect(auth_url)
+
+@app.route('/callback')
+def callback():
+    global user_token
+    handler = session.get('oauth2_handler')
+    if not handler:
+        return "Session expired. Try /authorize again.", 400
+    try:
+        token = handler.fetch_token(request.url)
+        user_token = token["access_token"]
+        log("✅ OAuth 2.0 user token obtained")
+        return redirect('/')
+    except Exception as e:
+        log(f"❌ OAuth callback error: {e}")
+        return f"Authorization failed: {e}", 500
 
 @app.route('/tweets')
 def tweets():
@@ -41,6 +74,11 @@ def tweets():
 def media(filename):
     return send_from_directory(MEDIA_FOLDER, filename)
 
+def get_client():
+    if not user_token:
+        raise Exception("Not authorized. Visit /authorize first.")
+    return tweepy.Client(user_token)
+
 @app.route('/retweet', methods=['POST'])
 def retweet():
     data = request.get_json() or {}
@@ -48,7 +86,8 @@ def retweet():
     if not text:
         return jsonify({"status": "error", "message": "No text provided"}), 400
     try:
-        result = client.create_tweet(text=text)
+        client = get_client()
+        result = client.create_tweet(text=text, user_auth=False)
         tweet_id = result.data["id"]
         log(f"🔁 Posted: {tweet_id}")
         return jsonify({"status": "success", "id": tweet_id})
@@ -59,16 +98,17 @@ def retweet():
 @app.route('/rethread', methods=['POST'])
 def rethread():
     thread = request.get_json() or []
-    prev_tweet_id = None
     try:
+        client = get_client()
+        prev_tweet_id = None
         for tweet in thread:
             text = tweet.get('text')
             if not text:
                 continue
             if prev_tweet_id:
-                result = client.create_tweet(text=text, in_reply_to_tweet_id=prev_tweet_id)
+                result = client.create_tweet(text=text, in_reply_to_tweet_id=prev_tweet_id, user_auth=False)
             else:
-                result = client.create_tweet(text=text)
+                result = client.create_tweet(text=text, user_auth=False)
             prev_tweet_id = result.data["id"]
             log(f"🧵 Posted thread part: {prev_tweet_id}")
         return jsonify({"status": "success"})
