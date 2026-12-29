@@ -32,11 +32,10 @@ def get_oauth2_handler():
     )
 
 def clean_text(text):
-    """Remove t.co and pic.x.com / pic.twitter.com links from text."""
+    """Remove only media shortlinks (pic.x.com / pic.twitter.com), keep regular t.co links."""
     if not text:
         return text
-    # Remove common media shortlinks
-    text = re.sub(r'https?://(t\.co|pic\.x\.com|pic\.twitter\.com)/\S+', '', text)
+    text = re.sub(r'https?://(pic\.x\.com|pic\.twitter\.com)/\S+', '', text)
     return text.strip()
 
 @app.route('/')
