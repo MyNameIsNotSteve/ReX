@@ -93,11 +93,9 @@ def find_full_text(tweet_text, note_texts):
     """If a note contains a longer version of this tweet, return it."""
     if not tweet_text or not note_texts:
         return tweet_text
-    # Normalize for matching: collapse whitespace
     def norm(s):
         return re.sub(r'\s+', ' ', s).strip()
     tweet_norm = norm(tweet_text)
-    # Strip leading mentions for prefix check
     clean = re.sub(r'^(@\w+\s*)+', '', tweet_norm).strip()
     if len(clean) < 30:
         return tweet_text
@@ -107,7 +105,6 @@ def find_full_text(tweet_text, note_texts):
         if note_norm.startswith(prefix) or prefix in note_norm[:120]:
             if len(note) > len(tweet_text):
                 log(f"  ✓ Matched long tweet ({len(tweet_text)} → {len(note)} chars)")
-                # Preserve leading mentions
                 mentions = re.match(r'^(@\w+\s*)+', tweet_text)
                 if mentions and not note.startswith(mentions.group(0)):
                     return mentions.group(0) + note
@@ -196,19 +193,72 @@ def find_and_copy_media(tweet_id, media_items, media_src_dirs):
     return result
 
 def group_threads(tweets):
+    """Group tweets into threads. Only chain actual replies; standalone tweets stay alone."""
     if not tweets:
         return []
-    tweets_by_id = {t["tweet"]["id_str"]: t for t in tweets if "tweet" in t and "id_str" in t["tweet"]}
-    threads = defaultdict(list)
-    for tweet in tweets:
-        in_reply = tweet.get("tweet", {}).get("in_reply_to_status_id_str")
-        threads[in_reply].append(tweet)
 
+    by_id = {}
+    for item in tweets:
+        t = item.get("tweet", {})
+        tid = t.get("id_str")
+        if tid:
+            by_id[tid] = item
+
+    # parent_id -> list of direct replies (in archive)
+    children = defaultdict(list)
+    for item in tweets:
+        t = item.get("tweet", {})
+        parent = t.get("in_reply_to_status_id_str")
+        tid = t.get("id_str")
+        if parent and parent in by_id and tid:
+            children[parent].append(item)
+
+    for parent in children:
+        children[parent].sort(key=lambda x: x.get("tweet", {}).get("created_at", ""))
+
+    # Roots: no parent, or parent not in this archive
+    roots = []
+    for item in tweets:
+        t = item.get("tweet", {})
+        parent = t.get("in_reply_to_status_id_str")
+        if not parent or parent not in by_id:
+            roots.append(item)
+
+    # Newest roots first
+    roots.sort(key=lambda x: x.get("tweet", {}).get("created_at", ""), reverse=True)
+
+    visited = set()
     thread_groups = []
-    for root_id, thread in threads.items():
-        if root_id is None or root_id not in tweets_by_id:
-            thread_sorted = sorted(thread, key=lambda x: x.get("tweet", {}).get("created_at", ""))
-            thread_groups.append(thread_sorted)
+
+    def collect_chain(tweet_item):
+        chain = []
+        current = tweet_item
+        while current:
+            tid = current.get("tweet", {}).get("id_str")
+            if not tid or tid in visited:
+                break
+            visited.add(tid)
+            chain.append(current)
+            kids = children.get(tid, [])
+            current = kids[0] if kids else None
+        return chain
+
+    for root in roots:
+        tid = root.get("tweet", {}).get("id_str")
+        if tid in visited:
+            continue
+        chain = collect_chain(root)
+        if chain:
+            thread_groups.append(chain)
+
+    # Any leftovers (cycles or orphans) as singles
+    for item in tweets:
+        tid = item.get("tweet", {}).get("id_str")
+        if tid and tid not in visited:
+            thread_groups.append([item])
+            visited.add(tid)
+
+    log(f"  Thread grouping: {len(thread_groups)} groups ({sum(1 for g in thread_groups if len(g) > 1)} multi-tweet)")
     return thread_groups
 
 def build_json_export(threads, media_src_dirs, account_info, avatar_filename, note_texts):
