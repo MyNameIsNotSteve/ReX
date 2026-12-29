@@ -1,2 +1,2 @@
-# retwitter
-Reads Twitter/X archives and allows you to interact with them.
+# ReX
+Reads Twitter/X archives and allows you to interact and repost with them.
