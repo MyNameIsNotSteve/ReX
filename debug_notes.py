@@ -3,7 +3,9 @@ import json
 
 EXPORT_DIR = "exports"
 
-print("=== Full first note-tweet entry ===")
+# Get one note text
+note_text = None
+note_id = None
 for root, _, files in os.walk(EXPORT_DIR):
     for file in files:
         if file == "note-tweet.js":
@@ -16,18 +18,25 @@ for root, _, files in os.walk(EXPORT_DIR):
                     continue
                 data = json.loads(raw[json_start:])
                 if data:
-                    print(json.dumps(data[0], indent=2)[:1500])
+                    note = data[0].get("noteTweet", {})
+                    note_id = note.get("noteTweetId")
+                    note_text = note.get("core", {}).get("text", "")
                     break
-            except Exception as e:
-                print(e)
-    else:
-        continue
-    break
+            except Exception:
+                pass
+    if note_text:
+        break
 
-print("\n=== Looking for tweet with note reference ===")
+print(f"Note ID: {note_id}")
+print(f"Note text starts: {note_text[:80]!r}")
+
+# Search tweets for this text
+print("\n=== Searching tweets for this text ===")
+search = note_text[:40] if note_text else ""
+found = 0
 for root, _, files in os.walk(EXPORT_DIR):
     for file in files:
-        if file == "tweets.js":
+        if file == "tweets.js" and found < 3:
             path = os.path.join(root, file)
             try:
                 with open(path, 'r', encoding='utf-8') as f:
@@ -38,18 +47,16 @@ for root, _, files in os.walk(EXPORT_DIR):
                 data = json.loads(raw[json_start:])
                 for item in data:
                     t = item.get("tweet", item)
-                    # Look for any key that might reference a note
-                    if any(k for k in t.keys() if 'note' in k.lower() or 'long' in k.lower()):
-                        print(f"Tweet {t.get('id_str')} has note-related keys: {[k for k in t.keys() if 'note' in k.lower() or 'long' in k.lower()]}")
-                        print(json.dumps({k: t[k] for k in t.keys() if 'note' in k.lower() or 'long' in k.lower()}, indent=2))
-                        break
-                    text = t.get("full_text") or ""
-                    if text.endswith("…") and len(text) > 250:
-                        print(f"\nTruncated tweet {t.get('id_str')}:")
-                        print(f"Keys: {list(t.keys())}")
-                        print(f"Text end: {text[-50:]}")
-                        break
-                break
-            except Exception as e:
-                print(e)
-            break
+                    text = t.get("full_text") or t.get("text") or ""
+                    if search and search in text:
+                        print(f"  MATCH in tweet {t.get('id_str')}")
+                        print(f"  Tweet text: {text[:120]!r}")
+                        print(f"  truncated flag: {t.get('truncated')}")
+                        found += 1
+                        if found >= 3:
+                            break
+            except Exception:
+                pass
+
+if found == 0:
+    print("  No tweet contained the note text")
