@@ -1,5 +1,5 @@
 import os
-os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"  # Allow HTTP for local dev only
+os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"
 
 from flask import Flask, render_template, send_from_directory, jsonify, request, redirect, session
 import json
@@ -12,13 +12,13 @@ app.secret_key = os.getenv("FLASK_SECRET", "rex-local-secret-change-me")
 
 TWEETS_JSON_PATH = 'twitter_archive/tweets.json'
 MEDIA_FOLDER = 'twitter_archive/media'
+AVATAR_PATH = 'twitter_archive/avatar.jpg'
 
 load_dotenv()
 CLIENT_ID = os.getenv("CLIENT_ID")
 CLIENT_SECRET = os.getenv("CLIENT_SECRET")
 REDIRECT_URI = "http://localhost:5000/callback"
 
-# Global for single-user local app
 oauth2_handler = None
 user_token = None
 
@@ -56,7 +56,7 @@ def callback():
         token = oauth2_handler.fetch_token(request.url)
         user_token = token["access_token"]
         log("✅ OAuth 2.0 user token obtained")
-        oauth2_handler = None  # clear after use
+        oauth2_handler = None
         return redirect('/')
     except Exception as e:
         log(f"❌ OAuth callback error: {e}")
@@ -75,6 +75,12 @@ def tweets():
 @app.route('/media/<filename>')
 def media(filename):
     return send_from_directory(MEDIA_FOLDER, filename)
+
+@app.route('/avatar')
+def avatar():
+    if os.path.exists(AVATAR_PATH):
+        return send_from_directory(os.path.dirname(AVATAR_PATH), os.path.basename(AVATAR_PATH))
+    return "", 404
 
 def get_client():
     if not user_token:
