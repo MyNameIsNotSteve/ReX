@@ -64,6 +64,7 @@ def load_account_info(export_dir):
 def load_note_tweets(export_dir):
     """Load full texts from note-tweet.js. Returns list of full texts."""
     notes = []
+    seen = set()
     for root, _, files in os.walk(export_dir):
         for file in files:
             if file == "note-tweet.js":
@@ -80,32 +81,37 @@ def load_note_tweets(export_dir):
                             note = item.get("noteTweet", item)
                             core = note.get("core", {})
                             text = core.get("text")
-                            if text and text not in notes:
+                            if text and text not in seen:
                                 notes.append(text)
-                    log(f"    Collected {len(notes)} unique note texts so far")
+                                seen.add(text)
                 except Exception as e:
                     log(f"  Could not parse note-tweet.js: {e}")
+    log(f"  Collected {len(notes)} unique note texts")
     return notes
 
 def find_full_text(tweet_text, note_texts):
-    """If tweet text is a truncated prefix of a note, return the note text."""
+    """If a note contains a longer version of this tweet, return it."""
     if not tweet_text or not note_texts:
         return tweet_text
-    # Strip leading mentions for matching
-    clean = re.sub(r'^(@\w+\s*)+', '', tweet_text).strip()
-    if not clean:
+    # Normalize for matching: collapse whitespace
+    def norm(s):
+        return re.sub(r'\s+', ' ', s).strip()
+    tweet_norm = norm(tweet_text)
+    # Strip leading mentions for prefix check
+    clean = re.sub(r'^(@\w+\s*)+', '', tweet_norm).strip()
+    if len(clean) < 30:
         return tweet_text
-    # Check if any note starts with this text (or a close prefix)
-    prefix = clean[:60].rstrip('.…')
-    if len(prefix) < 20:
-        return tweet_text
+    prefix = clean[:80]
     for note in note_texts:
-        if note.startswith(prefix) or prefix in note[:100]:
-            # Preserve leading mentions from the original tweet
-            mentions = re.match(r'^(@\w+\s*)+', tweet_text)
-            if mentions:
-                return mentions.group(0) + note
-            return note
+        note_norm = norm(note)
+        if note_norm.startswith(prefix) or prefix in note_norm[:120]:
+            if len(note) > len(tweet_text):
+                log(f"  ✓ Matched long tweet ({len(tweet_text)} → {len(note)} chars)")
+                # Preserve leading mentions
+                mentions = re.match(r'^(@\w+\s*)+', tweet_text)
+                if mentions and not note.startswith(mentions.group(0)):
+                    return mentions.group(0) + note
+                return note
     return tweet_text
 
 def load_and_dedupe_tweets(export_dir):
@@ -207,6 +213,7 @@ def group_threads(tweets):
 
 def build_json_export(threads, media_src_dirs, account_info, avatar_filename, note_texts):
     output = []
+    matches = 0
     for thread in threads:
         cleaned_thread = []
         for tweet in thread:
@@ -214,6 +221,8 @@ def build_json_export(threads, media_src_dirs, account_info, avatar_filename, no
             tid = t.get("id_str", "")
             raw_text = t.get("full_text") or t.get("text", "")
             text = find_full_text(raw_text, note_texts)
+            if len(text) > len(raw_text):
+                matches += 1
             raw_media = extract_media(t)
             media = find_and_copy_media(tid, raw_media, media_src_dirs)
             user = dict(account_info)
@@ -228,6 +237,7 @@ def build_json_export(threads, media_src_dirs, account_info, avatar_filename, no
                 "user": user
             })
         output.append(cleaned_thread)
+    log(f"📝 Expanded {matches} long tweets from notes")
     log(f"📁 Media processing complete (files copied to {MEDIA_DST_DIR})")
     return output
 
@@ -239,7 +249,6 @@ if __name__ == "__main__":
     media_dirs = find_media_dirs(EXPORT_DIR)
     log(f"📊 Found media directories: {media_dirs}")
     note_texts = load_note_tweets(EXPORT_DIR)
-    log(f"📝 Loaded {len(note_texts)} long-tweet notes")
     tweets = load_and_dedupe_tweets(EXPORT_DIR)
     log(f"🗄️ Loaded {len(tweets)} unique tweets after deduplication.")
     threads = group_threads(tweets)
