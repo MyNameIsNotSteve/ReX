@@ -121,6 +121,7 @@ def build_json_export(threads, media_src_dirs):
         cleaned_thread = []
         for tweet in thread:
             t = tweet.get("tweet", {})
+            user = t.get("user", {})
             raw_media = extract_media(t)
             media = find_and_copy_media(t.get("id_str", ""), raw_media, media_src_dirs)
             cleaned_thread.append({
@@ -128,7 +129,11 @@ def build_json_export(threads, media_src_dirs):
                 "text": t.get("full_text") or t.get("text", ""),
                 "created_at": t.get("created_at", ""),
                 "in_reply_to": t.get("in_reply_to_status_id_str"),
-                "media": media
+                "media": media,
+                "user": {
+                    "name": user.get("name") or "Archive",
+                    "screen_name": user.get("screen_name") or "archive"
+                }
             })
         output.append(cleaned_thread)
     log(f"📁 Media processing complete (files copied to {MEDIA_DST_DIR})")
