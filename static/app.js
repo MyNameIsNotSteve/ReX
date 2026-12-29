@@ -1,5 +1,5 @@
 const HASHTAG_KEY = 'rex_hashtag';
-const TRUNCATE_LENGTH = 240;
+const TRUNCATE_LENGTH = 280;
 
 function loadHashtag() {
   const input = document.getElementById('hashtag');
@@ -41,12 +41,6 @@ async function loadTweets() {
     status.textContent = 'Error loading tweets: ' + err.message;
     console.error(err);
   }
-}
-
-function looksTruncated(text) {
-  if (!text) return false;
-  const t = text.trim();
-  return t.length > TRUNCATE_LENGTH || t.endsWith('…') || t.endsWith('...') || t.endsWith('....');
 }
 
 function renderThread(thread, container) {
@@ -110,10 +104,9 @@ function renderTweetHTML(tweet) {
     : `<div class="avatar">${initial}</div>`;
 
   const fullText = tweet.text || '';
-  const truncated = looksTruncated(fullText);
-  const shortText = truncated && fullText.length > TRUNCATE_LENGTH
-    ? fullText.slice(0, TRUNCATE_LENGTH).trim() + '…'
-    : fullText;
+  // Only offer expand if the text is actually longer than the truncated view
+  const isLong = fullText.length > TRUNCATE_LENGTH;
+  const shortText = isLong ? fullText.slice(0, TRUNCATE_LENGTH).trim() + '…' : fullText;
 
   let mediaHTML = '';
   if (tweet.media && tweet.media.length) {
@@ -126,7 +119,7 @@ function renderTweetHTML(tweet) {
     }).join('') + '</div>';
   }
 
-  const expandBtn = truncated ? `<button class="expand-btn">Show more</button>` : '';
+  const expandBtn = isLong ? `<button class="expand-btn">Show more</button>` : '';
 
   return `
     ${avatarHTML}
