@@ -63,7 +63,6 @@ def find_and_copy_media(tweet_id, media_items, media_src_dirs):
             cdn_name,                          # exact CDN name
             f"{tweet_id}-{cdn_name}",         # tweet_id-prefixed (common)
         ]
-        # Also any file that starts with the tweet ID
         found = None
         local_name = None
         for src_dir in media_src_dirs:
@@ -113,7 +112,6 @@ def group_threads(tweets):
 
 def build_json_export(threads, media_src_dirs):
     output = []
-    total_copied = 0
 
     for thread in threads:
         cleaned_thread = []
@@ -121,7 +119,6 @@ def build_json_export(threads, media_src_dirs):
             t = tweet["tweet"]
             raw_media = extract_media(t)
             media = find_and_copy_media(t["id_str"], raw_media, media_src_dirs)
-            total_copied += len([m for m in media if m["filename"] != raw_media[media.index(m)]["filename"] if raw_media else True])
             cleaned_thread.append({
                 "id": t["id_str"],
                 "text": t.get("full_text") or t.get("text"),
