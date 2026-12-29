@@ -44,24 +44,25 @@ def delete_zip_files(zip_files):
         log("User skipped ZIP deletion.")
 
 def process_all_zips():
-    if not os.path.exists(DROP_DIR):
-        log(f"❌ No folder named '{DROP_DIR}' found.")
-        return
-
-    zip_files = [f for f in os.listdir(DROP_DIR) if f.lower().endswith('.zip')]
-    if not zip_files:
-        log(f"⚠️ No ZIP files found in '{DROP_DIR}'")
-        return
-
     os.makedirs(EXPORTS_DIR, exist_ok=True)
 
-    for zip_file in zip_files:
-        full_path = os.path.join(DROP_DIR, zip_file)
-        extract_zip_to_exports(full_path, EXPORTS_DIR)
+    zip_files = []
+    if os.path.exists(DROP_DIR):
+        zip_files = [f for f in os.listdir(DROP_DIR) if f.lower().endswith('.zip')]
 
+    if zip_files:
+        for zip_file in zip_files:
+            full_path = os.path.join(DROP_DIR, zip_file)
+            extract_zip_to_exports(full_path, EXPORTS_DIR)
+    else:
+        log(f"⚠️ No ZIP files found in '{DROP_DIR}' — rebuilding from existing exports folder")
+
+    # Always run the build, whether we extracted new ZIPs or are using existing exports
     log("🛠️ Starting tweet archive build...")
     subprocess.run(["python", "build_json.py"])
-    delete_zip_files(zip_files)
+
+    if zip_files:
+        delete_zip_files(zip_files)
 
 if __name__ == "__main__":
     process_all_zips()
