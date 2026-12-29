@@ -26,7 +26,7 @@ def get_oauth2_handler():
     return tweepy.OAuth2UserHandler(
         client_id=CLIENT_ID,
         redirect_uri=REDIRECT_URI,
-        scope=["tweet.read", "tweet.write", "users.read", "offline.access"],
+        scope=["tweet.read", "tweet.write", "users.read", "media.write", "offline.access"],
         client_secret=CLIENT_SECRET
     )
 
@@ -87,15 +87,43 @@ def get_client():
         raise Exception("Not authorized. Visit /authorize first.")
     return tweepy.Client(user_token)
 
+def upload_media(client, filename):
+    """Upload a local media file and return media_id."""
+    path = os.path.join(MEDIA_FOLDER, filename)
+    if not os.path.exists(path):
+        log(f"  Media file not found: {path}")
+        return None
+    try:
+        # Use the v1.1 media upload endpoint via OAuth 1.0a fallback if needed,
+        # but with OAuth 2.0 user token we use the simple upload for images.
+        # For full reliability, fall back to tweepy API v1.1 if available.
+        auth = tweepy.OAuth1UserHandler(
+            os.getenv("API_KEY"), os.getenv("API_SECRET"),
+            os.getenv("ACCESS_TOKEN"), os.getenv("ACCESS_SECRET")
+        )
+        api = tweepy.API(auth)
+        media = api.media_upload(path)
+        log(f"  Uploaded media: {media.media_id}")
+        return media.media_id
+    except Exception as e:
+        log(f"  Media upload failed: {e}")
+        return None
+
 @app.route('/retweet', methods=['POST'])
 def retweet():
     data = request.get_json() or {}
     text = data.get('text')
-    if not text:
-        return jsonify({"status": "error", "message": "No text provided"}), 400
+    media = data.get('media', [])
+    if not text and not media:
+        return jsonify({"status": "error", "message": "No text or media provided"}), 400
     try:
         client = get_client()
-        result = client.create_tweet(text=text, user_auth=False)
+        media_ids = []
+        for m in media:
+            mid = upload_media(client, m.get("filename"))
+            if mid:
+                media_ids.append(mid)
+        result = client.create_tweet(text=text, media_ids=media_ids or None, user_auth=False)
         tweet_id = result.data["id"]
         log(f"🔁 Posted: {tweet_id}")
         return jsonify({"status": "success", "id": tweet_id})
@@ -111,12 +139,16 @@ def rethread():
         prev_tweet_id = None
         for tweet in thread:
             text = tweet.get('text')
-            if not text:
-                continue
+            media = tweet.get('media', [])
+            media_ids = []
+            for m in media:
+                mid = upload_media(client, m.get("filename"))
+                if mid:
+                    media_ids.append(mid)
             if prev_tweet_id:
-                result = client.create_tweet(text=text, in_reply_to_tweet_id=prev_tweet_id, user_auth=False)
+                result = client.create_tweet(text=text, media_ids=media_ids or None, in_reply_to_tweet_id=prev_tweet_id, user_auth=False)
             else:
-                result = client.create_tweet(text=text, user_auth=False)
+                result = client.create_tweet(text=text, media_ids=media_ids or None, user_auth=False)
             prev_tweet_id = result.data["id"]
             log(f"🧵 Posted thread part: {prev_tweet_id}")
         return jsonify({"status": "success"})
